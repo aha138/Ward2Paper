@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Ward2Paper · 查房汇报卡</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#152f33;font:15px/1.7 "Segoe UI","Microsoft YaHei",sans-serif;--accent:#076c62;--line:#dce6e3}
+header,main,footer{width:min(1096px,93%);margin:auto}
+header,nav,.row,summary,.logo{display:flex;align-items:center;gap:10px}header,.row,summary{justify-content:space-between}
+header{padding:24px 0 20px}.logo{font:bold 23px/1.2 Georgia,serif;letter-spacing:-.6px;color:#074941}.logo svg{width:35px}
+button,a{cursor:pointer;color:var(--accent);text-decoration:none;font:inherit}a:hover{text-decoration:underline}button{border:1px solid #c8d9d4;border-radius:8px;background:white;font-size:14px;font-weight:600;padding:8px 15px}button:hover{box-shadow:0 2px 8px #083f4015;background:#ecf8f7}button.primary{background:#086b61;color:white;border-color:#086b61}button.primary:hover{background:#07544d}
+.intro{padding:32px 38px 0;background:#073f3d;border-radius:17px;color:white;overflow:hidden;position:relative}
+.wave{position:absolute;right:-5px;top:8px;width:260px;opacity:.21;pointer-events:none}
+.meta,small,.tag,.no{font-size:12px;letter-spacing:1px;font-weight:600}.meta{color:#a0ded0;position:relative}
+h1{font-size:clamp(22px,3vw,31px);margin:10px 0 26px;line-height:1.5;position:relative}
+#pico{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:22px;border-top:1px solid #ffffff28;padding:21px 0 26px}
+.tag{color:#96d5c5;display:block;margin-bottom:4px}.pval{font-size:16px;font-weight:600}
+h2,h3,p{margin:0}h2{font-size:19px}h3{font-size:17px;margin:12px 0;line-height:1.68}
+main>.row{margin:26px 0 12px}#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));gap:16px}
+article,details{background:#fff;border:1px solid var(--line);border-radius:14px;padding:22px 25px;overflow-wrap:anywhere}
+article{display:flex;flex-direction:column}.no{color:var(--accent);font-size:13px}.ref{font-size:13px;color:#577474}.note{color:#556c6e;font-size:14px;margin-bottom:18px}.note b{color:#85510d;background:#fff3db;padding:3px 7px;border-radius:5px;margin-right:7px;font-size:12px}
+details{margin:14px 0;padding:15px 22px}article details{border:0;border-top:1px solid var(--line);border-radius:0;margin:auto 0 0;padding:14px 0 0}
+summary{cursor:pointer;color:var(--accent);font-size:14px;font-weight:600}summary:after{content:'＋';font-size:16px}details[open] summary:after{content:'−'}summary::-webkit-details-marker{display:none}
+blockquote{margin:14px 0;padding:11px 15px;border-left:3px solid #329b86;background:#f3f8f6;font:16px/1.5 Georgia,serif;color:#284948}
+small{color:#728584;font-weight:400;letter-spacing:0}.source{font-size:13px;line-height:1.5;display:block;margin:6px 0}
+.next{padding:17px 24px;border-radius:13px;background:#e0eee9;margin-top:17px;font-size:16px}.next b{font-size:13px;color:var(--accent);display:block;margin-bottom:4px}
+code{display:block;background:#f4f7f6;padding:12px;border-radius:6px;white-space:pre-wrap;margin:8px 0;font-size:13px}
+footer{font-size:12px;padding:5px 0 36px;color:#577474}#status{font-size:13px;color:var(--accent)}
+@media(max-width:720px){header{align-items:flex-start;flex-direction:column;padding:18px 0}nav{gap:6px;flex-wrap:wrap}button{padding:6px 10px}.intro,article{padding:19px}#pico{grid-template-columns:1fr 1fr;padding:12px 0 0;gap:12px}.wave{display:none}main>.row{align-items:start;flex-direction:column;gap:2px}.ref{font-size:12px}.row{flex-wrap:wrap}h3{font-size:16px}}
+@media print{body{background:white}header,main,footer{width:100%}nav,.wave,#status{display:none}.intro,.tag,.meta{color:#152f33;background:white}.intro{padding:10px 0}#grid{display:block}article,details,.next{break-inside:avoid}article{margin-bottom:10px}summary:after{display:none}}
+</style>
+<header><div class="logo"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="#064e4b"/><path fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M13 29V10h16l7 7v21H13m14-27v8h8M6 25h11l3-6 4 12 3-6h4"/></svg>Ward2Paper</div>
+<nav><span id="status" role="status"></span><button id="copy">复制汇报</button><button id="save">导出 Markdown</button><button class="primary" id="print">打印 / PDF</button></nav></header>
+<main>
+<div class="intro">
+<svg class="wave" viewBox="0 0 260 100" aria-hidden="true"><path d="M0 58H62L75 32L95 81L119 7L149 96L170 36L187 58H260" stroke="#90e8cd" stroke-width="2" fill="none"/></svg>
+<div class="meta" id="meta"></div><h1 id="question"></h1><div id="pico"></div></div>
+<div class="row"><h2>查房汇报</h2><small id="count"></small></div>
+<div id="grid"></div>
+<div class="next"><b>下一步 · 科研追问</b><p id="followup"></p></div>
+<details id="history"><summary>复查 PubMed 检索过程</summary></details>
+</main>
+<footer>仅供科研学习。引文匹配限于摘要文本，中文解读需核对全文。不能据此制定个人诊疗方案。</footer>
+<script>
+'use strict'
+const data = /*CARD_DATA*/
+const $ = id=>document.getElementById(id)
+const el = (parent, tag, text, cls) => {
+  const node=document.createElement(tag)
+  if(cls) node.className=cls
+  if(text) node.textContent=text
+  parent.append(node)
+  return node
+}
+function link(parent,text,url) {
+  const a=el(parent,'a',text,'source')
+  a.href=url
+  a.target='_blank'
+  a.rel='noopener noreferrer'
+}
+$('question').textContent=data.question
+$('meta').textContent='查房汇报卡　 /　'+data.date+'　·　'+(data.demo?'固定教学示例 · 非实时检索':'PubMed 摘要检索')
+$('count').textContent=new Set(data.findings.map(f=>f.pmid)).size+' 篇文献　·　'+data.findings.length+' 条摘要摘录　·　解读待复核'
+for(const [key,v] of Object.entries(data.pico)) {
+  const box=el($('pico'),'div')
+  el(box,'span',key.toUpperCase()+'　'+({p:'人群',i:'干预或暴露',c:'对照',o:'结局'})[key],'tag')
+  el(box,'div',v.label,'pval')
+}
+data.findings.forEach((f,i)=>{
+  const card=el($('grid'),'article')
+  const row=el(card,'div','','row')
+  el(row,'span','研究摘录　0'+(i+1),'no')
+  el(row,'span',f.journal+'　/　'+f.year,'ref')
+  el(card,'h3',f.claim)
+  const note=el(card,'p','','note')
+  el(note,'b','解读边界')
+  note.append(f.limit)
+  const d=el(card,'details')
+  el(d,'summary','查看摘要原文　·　PMID '+f.pmid)
+  el(d,'blockquote',f.quote)
+  el(d,'small',f.section+'　·　'+(f.doi || ''))
+  link(d,f.title+' ↗',f.url)
+})
+$('followup').textContent=data.followup
+for(const h of data.history){
+  link($('history'),h.label+' · '+h.count+' 篇　↗',h.link)
+  el($('history'),'code',h.term)
+  if(h.warnings?.length) el($('history'),'small','PubMed 提示　'+h.warnings.join(' / '))
+}
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(data.markdown);$('status').textContent='已复制汇报'}
+  catch{$('status').textContent='无法复制，请用导出功能'}
+}
+$('save').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([data.markdown],{type:'text/markdown;charset=utf-8'}))
+  a.download='Ward2Paper-'+data.date+'.md'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+let closed=[]
+window.onbeforeprint=()=>{closed=[...document.querySelectorAll('details:not([open])')];closed.forEach(d=>d.open=true)}
+window.onafterprint=()=>closed.forEach(d=>d.open=false)
+$('print').onclick=()=>window.print()
+</script>
+</html>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { apply } from '../src/index.js'
 import { example, demoCard, studies } from '../src/example.js'
 import { plan, search, parsePubmed } from '../src/pubmed.js'
-import { html, makeCard, markdown } from '../src/card.js'
+import { assembleEvidence, html, makeCard, markdown } from '../src/card.js'
 import { Script } from 'node:vm'
 
 const phrase = 'The event rate was 14.3% in group A and 15.4% in group B.'
@@ -32,6 +32,13 @@ test('optional comparison and review filter',()=>{
   const p=plan({...example,c:undefined,study:'review'})
   assert.doesNotMatch(p.focused,/saline/)
   assert.match(p.focused,/meta-analysis/)
+})
+test('medical terms accept possessives and normalize typographic punctuation safely',()=>{
+  const p=plan({...example,i:"平衡晶体液｜Ringer’s lactate｜Plasma‑Lyte 148"})
+  assert.match(p.focused,/"Ringer's lactate"\[tiab\]/)
+  assert.match(p.focused,/"Plasma-Lyte 148"\[tiab\]/)
+  assert.throws(()=>plan({...example,i:"平衡液|Ringer's lactate OR placebo"}))
+  assert.throws(()=>plan({...example,i:'平衡液|saline" [pt]'}))
 })
 test('only medical terms go to the remote endpoint',async()=>{
   const calls=[]
@@ -86,6 +93,43 @@ test('network failure and malformed responses stay explicit',async()=>{
 test('PMID must be in search results',()=>assert.throws(()=>card({pmid:'99'}),/PMID/))
 test('invented excerpt rejected',()=>assert.throws(()=>card({quote:'Not reported in the abstract.'}),/未命中/))
 test('invented rate rejected',()=>assert.throws(()=>card({claim:'发生率 88.7%'}),/数字/))
+test('thousands separators are normalized on both sides, without dropping units',()=>{
+  const quote='The review included 35,884 participants, with a rate of 16.5 %.'
+  const study = {...result,papers:[{...result.papers[0],sections:[{label:'Results',text:quote}]}]}
+  const build=claim=>makeCard(study,{findings:[{...finding,quote,claim}],followup:'下一问？'})
+  for (const value of ['35,884','35884','35，884']) assert.ok(build(value+' 人，发生率 16.5%'))
+  for (const bad of ['35,885 人','884 人','35 人','16.5 人','35884%']) assert.throws(()=>build(bad),/数字/)
+})
+
+function pair() {
+  const one = {...result,papers:[result.papers[0]],history:[{scope:'focused',term:'a',count:1,ids:['11']}]}
+  const two = {...result,papers:[result.papers[1]],history:[{scope:'focused',term:'b',count:0,ids:[]},{scope:'broad',term:'c',count:1,ids:['13']}]}
+  return new Map([['primary',one],['other',two]])
+}
+test('same-question searches retain evidence links and a zero-hit step',()=>{
+  const args={searchId:'primary',findings:[finding,{...finding,pmid:'13',searchId:'other'}],followup:'时间窗？'}
+  const combined=makeCard(assembleEvidence(pair(),args),args)
+  assert.deepEqual(combined.history.map(h=>h.cited),[['11'],undefined,['13']])
+  assert.match(markdown(combined),/检索 2 · 宽检索/)
+  assert.match(html(combined),/本卡引用 PMID/)
+  assert.equal(combined.findings.length,2)
+})
+test('implicit same-question lookup does not fetch or duplicate a source',()=>{
+  const args={searchId:'primary',findings:[{...finding,pmid:'13'},{...finding,pmid:'13'}]}
+  const r=assembleEvidence(pair(),args)
+  assert.deepEqual(r.papers.map(p=>p.pmid),['13'])
+  assert.equal(r.history.length,3)
+})
+test('do not mix unrelated topics or silently replace an explicit source',()=>{
+  const cache=pair()
+  const args={searchId:'primary',findings:[{...finding,pmid:'13'}]}
+  cache.get('other').question='房颤与卒中'
+  assert.throws(()=>assembleEvidence(cache,args),/PMID/)
+  for (const searchId of ['other','missing','primary']) {
+    args.findings[0].searchId=searchId
+    assert.throws(()=>assembleEvidence(cache,args),/同一个问题|PMID/)
+  }
+})
 test('card links to original study, includes short quote and limitation',()=>{
   const c=card()
   assert.ok(markdown(c).includes('https://pubmed.ncbi.nlm.nih.gov/11/'))
@@ -138,4 +182,25 @@ test('a symlink in place of the note folder stops export',async()=>{
   apply({skills:{register(){}},tools:{register:t=>{if(t.name==='ward_demo')demo=t}},
     workingDirectory:{ensure:async()=>'.'},fs:{lstat:async()=>({type:'symlink'})}})
   await assert.rejects(demo.execute({save:true},exec),/链接/)
+})
+test('after nine related searches the first study remains usable with the ninth',async()=>{
+  const {tools}=harness()
+  const original=globalThis.fetch
+  let count=0
+  try {
+    globalThis.fetch=async url=>new Response(url.pathname.endsWith('esearch.fcgi')
+      ? ids(++count===1?'11':'13') : xml)
+    const first=await tools.ward_search.execute(example,exec)
+    let latest
+    for(let n=2;n<=9;n++)
+      latest=await tools.ward_search.execute({...example,o:'结局|kidney|renal '+n},exec)
+    assert.ok(latest.related.some(r=>r.searchId===first.searchId))
+    assert.match(latest.nextStep,/停止扩展检索/)
+    const out=await tools.ward_card.execute({
+      searchId:first.searchId,findings:[finding,{...finding,pmid:'13',searchId:latest.searchId}],
+      followup:'主要终点是什么？'
+    },exec)
+    assert.match(out.markdown,/本卡引用 PMID　11/)
+    assert.match(out.markdown,/本卡引用 PMID　13/)
+  } finally { globalThis.fetch=original }
 })

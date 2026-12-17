@@ -1,6 +1,6 @@
 {
   "name": "dsh-ward2paper",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": "Ward2Paper · 从查房到科研。用 PICO 检索 PubMed，生成可追溯的中英文查房卡。",
   "type": "module",
   "main": "src/index.js",

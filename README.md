@@ -2,7 +2,7 @@
 
 **把一条查房疑问，整理成能在明天晨会上讲清楚、也能回到原文核对的证据卡。**
 
-[下载安装包](https://github.com/aha138/Ward2Paper/raw/refs/heads/main/release/dsh-ward2paper-1.0.0.tgz)　·　[直接看示例](examples/rounds.md)　·　[下载交互卡片](https://github.com/aha138/Ward2Paper/raw/refs/heads/main/examples/Ward2Paper.html)　·　[查看测试](docs/testing.md)　·　[试用任务](docs/tryout.md)
+[下载安装包](https://github.com/aha138/Ward2Paper/raw/refs/heads/main/release/dsh-ward2paper-1.0.3.tgz)　·　[直接看示例](examples/rounds.md)　·　[下载交互卡片](https://github.com/aha138/Ward2Paper/raw/refs/heads/main/examples/Ward2Paper.html)　·　[查看测试](docs/testing.md)　·　[试用任务](docs/tryout.md)
 
 这是一个面向实习医生和医学生的 DeepSeek Harness 插件。输入通用的中文学习问题，由会话模型提取 PICO 并解读摘要。插件负责构建检索式、查询 PubMed、校验引用、导出笔记。无需为插件单独配置模型密钥。
 
@@ -31,14 +31,16 @@
 
 **桌面版**　下载上方的 `.tgz`，保留压缩包。打开 DeepSeek Harness 的「插件 → 添加插件」，粘贴压缩包的本地绝对路径，按提示安装并启用。在新会话中用下列示例试用。也可以把仓库下载解压，填写含 `package.json` 的目录绝对路径。
 
+**从旧版升级**　先等正在执行的任务完成。若在桌面进程运行时通过命令行替换同名插件，磁盘版本和已加载的模块可能暂时不同。完全退出后再打开桌面端，在新会话中验证。新版实时卡的“检索记录”会列出每次检索对应的“本卡引用 PMID”。
+
 **Web 版**　在装有 Node.js 24.22.3 或更高兼容版本、pnpm 的环境中，进入安装包所在目录运行以下命令。
 
 ```sh
-npx @deepseek-ai/dsh@0.3.0-rc.3 plugin --profile web add ./dsh-ward2paper-1.0.0.tgz
+npx @deepseek-ai/dsh@0.3.0-rc.3 plugin --profile web add ./dsh-ward2paper-1.0.3.tgz
 npx @deepseek-ai/dsh@0.3.0-rc.3 web
 ```
 
-要移除 Web 插件，将第一行中的 `add ./dsh-ward2paper-1.0.0.tgz` 换成 `remove dsh-ward2paper`。桌面版和 Web 版使用不同配置。更多信息见 [官方安装说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)。
+要移除 Web 插件，将第一行中的 `add ./dsh-ward2paper-1.0.3.tgz` 换成 `remove dsh-ward2paper`。桌面版和 Web 版使用不同配置。更多信息见 [官方安装说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/develop/basic/publish.zh.md)。
 
 ## 可以直接发给 Harness 的问题
 
@@ -53,8 +55,8 @@ npx @deepseek-ai/dsh@0.3.0-rc.3 web
 
 1. **拆解。** `ward2paper` 技能引导当前模型识别人群、干预、可选对照与结局，每项提供 1–3 个英文检索词。问题不完整时先澄清。
 2. **检索。** `ward_search` 使用 [NCBI E-utilities](https://www.ncbi.nlm.nih.gov/sites/books/NBK25499/) 的 ESearch 与 EFetch。精确检索无命中时，自动模式只保留人群、干预和文献类型等限制，并记录两次查询。返回相关度排序的前 1–8 条候选，默认 5 条。
-3. **核对。** `ward_card` 只接受本会话检索结果中的 PMID，验证英文摘录在对应摘要段连续出现，并核对中文结果中的数值是否在该摘要出现。若校验失败，模型须复查原句。文本匹配不能识别所有组别颠倒、终点混用或因果误读。
-4. **保存。** 明确要求保存时，插件会在当前工作区的 `Ward2Paper-notes/` 下新建同名 Markdown 和 HTML。使用 `ward_library` 按标题搜索，默认最多查看按文件名倒序排列的前 200 份笔记，最多显示 30 条。每个会话暂存最近六次有效检索，重启后需要重新检索。
+3. **核对。** `ward_card` 只接受本会话同一问题检索结果中的 PMID，验证英文摘录在对应摘要段连续出现，并核对中文结果中的数值是否在该摘要出现。使用同一个问题补查同义词或研究类型时，可以把不同批次的结果放进一张卡。检索记录列出每批引用的 PMID。若校验失败，模型须复查原句。文本匹配不能识别所有组别颠倒、终点混用或因果误读。
+4. **保存。** 明确要求保存时，插件会在当前工作区的 `Ward2Paper-notes/` 下新建同名 Markdown 和 HTML。使用 `ward_library` 按标题搜索，默认最多查看按文件名倒序排列的前 200 份笔记，最多显示 30 条。每个会话暂存最近 24 次有效检索，重启后需要重新检索。
 5. **演示。** `ward_demo` 不访问 PubMed，返回标记清楚的固定示例。所有对话功能都需要 Harness 有可用模型，单独打开示例 HTML 无此要求。
 
 ## 适用范围与隐私

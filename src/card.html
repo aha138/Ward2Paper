@@ -86,6 +86,7 @@ $('followup').textContent=data.followup
 for(const h of data.history){
   link($('history'),h.label+' · '+h.count+' 篇　↗',h.link)
   el($('history'),'code',h.term)
+  if(h.cited) el($('history'),'p','本卡引用 PMID　'+h.cited.join('、'))
   if(h.warnings?.length) el($('history'),'small','PubMed 提示　'+h.warnings.join(' / '))
 }
 $('copy').onclick=async()=>{

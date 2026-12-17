@@ -2,13 +2,14 @@ import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { search } from './pubmed.js'
-import { html, makeCard, markdown } from './card.js'
+import { assembleEvidence, html, makeCard, markdown } from './card.js'
 import { demoCard } from './example.js'
 
 export const name = 'ward2paper'
 export const inject = ['tools','skills','fs','workingDirectory']
 const skill = readFileSync(new URL('../SKILL.md', import.meta.url), 'utf8')
 const folder = 'Ward2Paper-notes'
+const maxSearches = 24
 const string = (description, required=true)=>({type:'string', description, ...(required ? {required} : {})})
 const save = {type:'boolean',description:'用户要求导出或保存时才设为 true。在当前工作区新建 Markdown 与 HTML 文件。'}
 const session = exec => {
@@ -58,7 +59,7 @@ export function apply(ctx) {
     }))
   }
 
-  register('ward_search','Ward2Paper：把已去标识的查房学习问题转成 PICO 后检索 PubMed。各字段为 中文标签|英文词组|可选同义词，仅英文词组联网。先加载 ward2paper 技能。',{
+  register('ward_search','Ward2Paper：把已去标识的查房学习问题转成 PICO 后检索 PubMed。各字段为 中文标签|英文词组|可选同义词，仅英文词组联网。先加载 ward2paper 技能。有可用直接证据即可制卡。同一问题的多次检索可以合并，保留完全相同的 question，不需要让所有 PMID 出现在同一次检索。',{
     question:string('概括的中文学习问题，不含患者信息'),
     p:string('人群，如 成人重症患者|critically ill|intensive care'),
     i:string('干预或暴露，如 平衡晶体液|balanced crystalloids|Plasma-Lyte'),
@@ -74,15 +75,22 @@ export function apply(ctx) {
     const results = cache.get(owner) || new Map()
     const searchId = randomUUID().slice(0,12)
     results.set(searchId, result)
-    if (results.size > 6) results.delete(results.keys().next().value)
+    // Keep early trial results available when later queries check reviews or subgroups.
+    if (results.size > maxSearches) results.delete(results.keys().next().value)
     cache.set(owner,results)
-    return {searchId, ...result}
+    const related = [...results.entries()].filter(([id,r])=>id!==searchId && r.question===result.question)
+      .map(([id,r])=>({searchId:id,pmids:r.papers.map(p=>p.pmid)}))
+    const nextStep = related.length
+      ? '本问题已有多次检索。普通查房请停止扩展检索，立即从各批次选择有直接证据的研究调用 ward_card；若仍无匹配证据，请明确报告缺口。用户要求深度调研时可继续。'
+      : '普通查房只需一至两篇直接证据。核对摘要后优先调用 ward_card，只有缺少直接证据或用户明确要求时再补充检索。'
+    return {searchId, nextStep, related, ...result}
   })
 
-  register('ward_card','用本次 ward_search 的 PMID 和连续英文摘要片段生成中文汇报卡。核对出处和数字后可按需导出到工作区。',{
+  register('ward_card','用 ward_search 的 PMID 和连续英文摘要片段生成中文汇报卡。同一会话同一问题可跨检索引用。核对出处和数字后可按需导出到工作区。',{
     searchId:string('本会话 ward_search 返回的 searchId'),
     findings:{type:'array',required:true,description:'1–5 条发现，每条对应一篇文章的一处摘要',items:{
       type:'object',additionalProperties:false,properties:{
+        searchId:string('仅跨检索时可填该文献原检索的 searchId，必须与主检索的 question 相同',false),
         pmid:string('文献 PMID 字符串'), quote:string('从单个摘要段逐字复制连续 16–300 字符，优先支持结果的短句'),
         claim:string('中文结果，数字保留原始格式，不加编号、年份或计算值'),
         limit:string('解释适用范围、终点或研究设计限制')
@@ -90,8 +98,7 @@ export function apply(ctx) {
     }},
     followup:string('可继续查证的一个研究问题'), save
   }, async(args,exec)=>{
-    const result = cache.get(session(exec))?.get(args.searchId)
-    if (!result) throw Error('本次检索已过期或来自其他会话，请重新检索')
+    const result = assembleEvidence(cache.get(session(exec)),args)
     return deliver(ctx,exec,makeCard(result,args),args.save)
   })
 

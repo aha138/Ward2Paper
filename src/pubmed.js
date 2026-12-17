@@ -22,9 +22,10 @@ export function plan(input) {
   const pico = {}
   for (const field of Object.keys(labels)) {
     if (field === 'c' && !input.c?.trim()) continue
-    const [label, ...words] = safeText(input[field], 250).split('|').map(x => x.trim())
+    const [label, ...raw] = safeText(input[field], 250).split(/[|｜]/).map(x => x.trim())
+    const words = raw.map(w => w.normalize('NFKC').replace(/[’‘ʼ]/g,"'").replace(/[‐‑‒–—−]/g,'-'))
     if (!label || words.length < 1 || words.length > 3 ||
-        words.some(w => !/^[a-z0-9][a-z0-9 +.,%/-]{0,63}$/i.test(w) || !/[a-z]/i.test(w) ||
+        words.some(w => !/^[a-z0-9][a-z0-9 +.,%'/-]{0,63}$/i.test(w) || !/[a-z]/i.test(w) ||
           /\b(and|not|or)\b/i.test(w)))
       throw Error(labels[field] + ' 请用「中文标签|英文短语|英文同义词」格式，提供 1–3 个独立英文词组')
     pico[field] = { label, terms: [...new Set(words)] }

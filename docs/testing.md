@@ -1,4 +1,36 @@
-# Ward2Paper 1.0.3 · 验证记录
+# Ward2Paper 1.1.2 · 验证记录
+
+2026-12-17 · Windows · Node.js 24.24.0 · DeepSeek Harness 0.3.0-rc.3
+
+| 验证 | 结果 | 覆盖内容 |
+|---|---|---|
+| `npm test` | 38 / 38 通过 | PICO、会话隔离、多库去重、单库故障、正文身份、指南表格、数字与引文匹配、简洁文案及导出 |
+| `npm run test:live` | 5 / 5 通过 | 两组 PubMed 检索、PMC 正文检索、随机试验原文、指南推荐表、Crossref DOI 与 ClinicalTrials.gov 随机试验登记 |
+| 独立环境安装 | 通过 | 用 1.1.2 压缩包安装，真实宿主加载技能及五个工具。模拟模型按指定顺序调用，访问真实 PubMed，写入并回查两种格式 |
+| Windows 桌面端 | 通过 | 用 DeepSeek-V4.1-Flash，High，标准模式运行真实任务。安装后重新启动，检查新版文献索引、全文工具、卡片及问题库 |
+| 运行依赖 | 0 个已知漏洞 | 本次 `npm audit --omit=dev` 的结果 |
+
+## 真实模型与原文核对
+
+**重症补液 · 1.1.2 桌面端**　新会话中输入以下任务。
+
+> 请用 Ward2Paper 多库检索重症成人平衡晶体液与生理盐水的随机试验。查阅 SMART 试验正文，定位主要肾脏结局，简短汇报结果和终点定义，给出原文章节链接，保存 HTML 和 Markdown，再从问题库找回。只用 Ward2Paper、技能加载和文件展示工具，不用命令行或演示数据。
+
+当次用时 66 秒。检索记录包含 PubMed、PMC、Crossref 和 ClinicalTrials.gov。模型在一次补充正文请求失败后，使用已取得的原文完成制卡、回查和展示。另行获取 [SMART 题录](https://pubmed.ncbi.nlm.nih.gov/29485925/) 和 PMC 正文，两处摘录分别匹配[主要结果](https://pmc.ncbi.nlm.nih.gov/articles/PMC5846085/#S16)和[终点定义](https://pmc.ncbi.nlm.nih.gov/articles/PMC5846085/#S11)。HTML 内嵌 Markdown 与保存的文本一致。
+
+**指南推荐表 · 1.1.0 桌面端**　指定 2023 ACC/AHA/ACCP/HRS 房颤指南及目标英文短语，单独检索指南。模型调用 `ward_search`、两次 `ward_fulltext`、`ward_card` 与文件展示，35 秒完成。另行取回 [PMID 38033089](https://pubmed.ncbi.nlm.nih.gov/38033089/) 和 [PMC 正文](https://pmc.ncbi.nlm.nih.gov/articles/PMC11095842/#S94)，核对摘录位于推荐表中。1.1.2 的联网测试再次核对了同一表行。
+
+**混合来源 · 1.1 开发版**　通过 Harness 命令行使用真实模型，将 [ARISTOTLE 的摘要](https://pubmed.ncbi.nlm.nih.gov/21870978/) 与上述指南的推荐表放在同一张卡上。重新获取文献核对两处摘要摘录和一处正文摘录。另一次重症补液测试遇到模型连接中断，重试后完成，回查三个正文摘录。
+
+## 联网情况与修复
+
+- Crossref 曾超时，其他来源正常返回。保留原断言重新运行，五项联网测试全部通过。各库的命中数、排序和访问延迟会变化。
+- Europe PMC 的 MED 查询通过了模拟响应测试。实网遇到 HTTP 503 和超时，保留为可选来源，未计入五项通过的联网测试。
+- PubMed 的参考文献列表也包含 DOI 与 PMCID。解析器现在只读取主文献标识，获取正文时复核 PMCID、PMID 和双方都有的 DOI。
+- 真实模型曾给截断的英文引文补上右括号。工具现在指出出错的条目，并在同一来源中寻找可核对的连续片段。重试仍需逐字匹配。
+- 独立安装测试发现某些文章缺少 PMCID 时，宿主会拒收包含未定义值的结果。文献索引将缺项标为 null，并增加 JSON 往返一致性检查。
+
+## 早期版本 1.0.3
 
 2026-12-17 · Windows · Node.js 24.24.0 · DeepSeek Harness 0.3.0-rc.3 · pnpm 11.25.0
 
@@ -12,7 +44,7 @@
 | 浏览器 | 通过所列检查 | 打开 HTML，展开两篇研究的摘要和检索过程，核对 DOI 和链接，触发 Markdown 下载 |
 | 运行依赖审计 | 当次 npm audit --omit=dev 报告 0 个已知漏洞 | 仅代表依赖审计当时的结果 |
 
-## 桌面端真实对话
+### 1.0.3 桌面端真实对话
 
 2026-12-17，在 DeepSeek Harness 0.3.0-rc.3 的桌面配置中安装 1.0.3，完全退出、重开应用。使用已登录的模型，在新会话中输入如下问题。未向模型提供答案、试验名称或 PMID。
 
@@ -40,9 +72,9 @@
 | 第 9 次查询后无法引用第一次结果 | 缓存从 6 次扩展到 24 次，增加“第 1 次与第 9 次共同制卡”的回归测试。模型收到短汇报的检索停止提示 |
 | 升级后桌面进程仍返回旧格式 | 完全退出并重开，通过工具结果的 nextStep 和 related 字段确认本次使用新模块 |
 
-初版同一提示词触发 8 次检索，最终版这一次触发 1 次，使用的文献数量也不同。单次执行记录不能用来估算平均提速或证明召回率。另在修复过程中使用 Harness 命令行和真实 Flash 模型检索房颤问题，生成并找回含 [PMID 21870978](https://pubmed.ncbi.nlm.nih.gov/21870978/) 的笔记。未上传原始会话、账号信息或工作区笔记。
+初版同一提示词触发 8 次检索，1.0.3 这一次触发 1 次，使用的文献数量也不同。耗时与检索次数仅记录当次表现。另在修复过程中使用 Harness 命令行和真实 Flash 模型检索房颤问题，生成并找回含 [PMID 21870978](https://pubmed.ncbi.nlm.nih.gov/21870978/) 的笔记。未上传原始会话、账号信息或工作区笔记。
 
-## 如何复现
+## 复现 1.1.2
 
 仓库根目录先运行 `npm ci`，然后运行 `npm test`、`npm run test:live` 和 `npm run demo`。联网测试使用固定检索词和 PMID 作参照，若排序变化，应先看实际返回的文献，不要直接删除断言。
 
@@ -53,7 +85,7 @@ $testRoot = Join-Path $env:TEMP ("ward2paper-" + [guid]::NewGuid().ToString("N")
 npm install --prefix $testRoot @deepseek-ai/dsh@0.3.0-rc.3
 $env:DSH_BIN = Join-Path $testRoot 'node_modules/@deepseek-ai/dsh/lib/bin.js'
 $env:DSH_HOME = Join-Path $testRoot 'test-profile'
-node $env:DSH_BIN plugin --profile headless add ./release/dsh-ward2paper-1.0.3.tgz
+node $env:DSH_BIN plugin --profile headless add ./release/dsh-ward2paper-1.1.2.tgz
 node test/host.mjs
 ```
 
@@ -63,6 +95,6 @@ node test/host.mjs
 - 宿主参数校验器拒绝显式的 required=false，已改为省略可选参数的必填标记。
 - PubMed 返回过短语未命中警告。精简演示检索同义词，记录每次检索警告，并用两篇研究的真实摘要逐段核对示例摘录。
 
-## 验证边界
+## 验证范围
 
-模拟模型不能证明真实模型每次都能正确拆分 PICO、选择合适研究或准确解读证据。数值检查只覆盖结果字段中的数字是否出现在对应摘要内，不能保证组别、方向、单位和统计显著性的解释正确。身份标记检测只是一道辅助检查。真人试用、临床效用和系统综述召回率均未评估。
+测试覆盖公开文献的获取、定位与制卡。数值检查对照相应摘要或已取回的正文片段。正式引用时仍需核对比较组、方向、单位和统计解释。尚未开展真人试用或评估临床效用与系统综述召回率。

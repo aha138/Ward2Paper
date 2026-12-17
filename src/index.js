@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { defineTool } from '@deepseek-ai/dsh-tools'
-import { search } from './pubmed.js'
+import { research } from './sources.js'
+import { addPassages, readFulltext } from './fulltext.js'
 import { assembleEvidence, html, makeCard, markdown } from './card.js'
 import { demoCard } from './example.js'
 
@@ -47,7 +48,7 @@ async function deliver(ctx, exec, card, persist) {
 
 export function apply(ctx) {
   ctx.skills.register({ name, source:'bundled', content:skill,
-    description:'Ward2Paper 从查房到科研。把通用医学学习疑问拆成 PICO，检索 PubMed，引用摘要，生成查房汇报卡或查找本地笔记。' })
+    description:'Ward2Paper 从查房到科研。拆解 PICO，多库检索，查找 RCT 全文、临床指南及推荐表，生成查房汇报卡或查找笔记。' })
   const cache = new WeakMap()
   function register(name, description, parameters, execute) {
     ctx.tools.register(defineTool({
@@ -59,18 +60,22 @@ export function apply(ctx) {
     }))
   }
 
-  register('ward_search','Ward2Paper：把已去标识的查房学习问题转成 PICO 后检索 PubMed。各字段为 中文标签|英文词组|可选同义词，仅英文词组联网。先加载 ward2paper 技能。有可用直接证据即可制卡。同一问题的多次检索可以合并，保留完全相同的 question，不需要让所有 PMID 出现在同一次检索。',{
+  register('ward_search','Ward2Paper 多库检索。先加载 ward2paper 技能。默认联查 PubMed、PMC、Crossref，随机试验另查 ClinicalTrials.gov，补查指南并提取可读正文。PICO 格式为 中文标签|英文短语|同义词。需要更多正文时用 ward_fulltext。',{
     question:string('概括的中文学习问题，不含患者信息'),
     p:string('人群，如 成人重症患者|critically ill|intensive care'),
-    i:string('干预或暴露，如 平衡晶体液|balanced crystalloids|Plasma-Lyte'),
+    i:string('干预或暴露，如 平衡晶体液|balanced crystalloids|Plasma-Lyte。单独查指南可省略',false),
     c:string('对照，如 生理盐水|saline。没有明确对照时省略',false),
-    o:string('结局，如 肾脏不良事件|kidney|renal'),
-    study:{type:'string',enum:['all','trial','review']},
+    o:string('结局，如 肾脏不良事件|kidney|renal。单独查指南可省略',false),
+    study:{type:'string',enum:['all','trial','review','guideline'],description:'trial 优先 RCT；guideline 仅查指南，p 填指南主题。'},
+    source:{type:'string',enum:['multi','pubmed','pmc','europepmc','crossref','registry'],description:'默认 multi。单独选 crossref 返回 DOI 线索，registry 返回随机试验注册记录。'},
+    guidelines:{type:'boolean',description:'多库检索默认附带指南。用户只要研究时设为 false。'},
+    guidelineTopic:string('补查指南的人群或疾病词，如 房颤|atrial fibrillation。默认沿用 p。',false),
+    fullText:{type:'boolean',description:'读取 RCT 与指南的 PMC 正文段落。多库默认开启。'},
     mode:{type:'string',enum:['preview','auto','focused','broad'],description:'preview 仅预览，默认 auto 精确无结果时放宽'},
     limit:{type:'integer',description:'返回 1–8 条摘要，默认 5'}
   }, async(args,exec)=>{
     const owner = session(exec)
-    const result = await search(args, exec.signal)
+    const result = await research(args, exec.signal)
     if (!result.papers?.length) return result
     const results = cache.get(owner) || new Map()
     const searchId = randomUUID().slice(0,12)
@@ -81,19 +86,34 @@ export function apply(ctx) {
     const related = [...results.entries()].filter(([id,r])=>id!==searchId && r.question===result.question)
       .map(([id,r])=>({searchId:id,pmids:r.papers.map(p=>p.pmid)}))
     const nextStep = related.length
-      ? '本问题已有多次检索。普通查房请停止扩展检索，立即从各批次选择有直接证据的研究调用 ward_card；若仍无匹配证据，请明确报告缺口。用户要求深度调研时可继续。'
-      : '普通查房只需一至两篇直接证据。核对摘要后优先调用 ward_card，只有缺少直接证据或用户明确要求时再补充检索。'
-    return {searchId, nextStep, related, ...result}
+      ? '同一问题已有多批数据，普通汇报请停止扩展检索，选直接证据调用 ward_card。'
+      : '优先用已返回的正文；如需特定指南推荐或试验结局，按 PMID 调 ward_fulltext。普通查房选 1–2 项直接证据和适用的指南即可制卡。'
+    const index=result.papers.map(({pmid,kind,title,pmcid=null})=>({pmid,kind,title,pmcid}))
+    return {searchId, nextStep, index, related, ...result}
   })
 
-  register('ward_card','用 ward_search 的 PMID 和连续英文摘要片段生成中文汇报卡。同一会话同一问题可跨检索引用。核对出处和数字后可按需导出到工作区。',{
+  register('ward_fulltext','从本会话已检出的论文或指南读取 PMC 正文。focus 可查找术语、结局、亚组或推荐表。返回的段落可直接引用到原 searchId。',{
     searchId:string('本会话 ward_search 返回的 searchId'),
-    findings:{type:'array',required:true,description:'1–5 条发现，每条对应一篇文章的一处摘要',items:{
+    pmid:string('检索结果中的 PMID 字符串'),
+    focus:string('可选英文短语，如 primary outcome、warfarin 或 anticoagulation，在本地匹配正文',false)
+  },async(args,exec)=>{
+    const r=cache.get(session(exec))?.get(args.searchId)
+    const p=r?.papers.find(x=>x.pmid===args.pmid)
+    if(!p) throw Error('请使用本会话检索结果中的 searchId 和 PMID'+(r?'。本批 PMID '+r.papers.map(x=>x.pmid).join('、'):''))
+    const result=await readFulltext(p,r.pico,args.focus,exec.signal)
+    addPassages(p,result)
+    return {searchId:args.searchId,pmid:p.pmid,kind:p.kind,title:p.title,url:p.fullTextUrl||p.url,...result}
+  })
+
+  register('ward_card','按 PMID 匹配已检出的正文或摘要，逐条标明出处。RCT 结果与指南建议分列。保留能改变理解的关键信息，使用简明肯定句。',{
+    searchId:string('本会话 ward_search 返回的 searchId'),
+    findings:{type:'array',required:true,description:'1–5 条发现，每条对应一篇文章的一段原文',items:{
       type:'object',additionalProperties:false,properties:{
         searchId:string('仅跨检索时可填该文献原检索的 searchId，必须与主检索的 question 相同',false),
-        pmid:string('文献 PMID 字符串'), quote:string('从单个摘要段逐字复制连续 16–300 字符，优先支持结果的短句'),
+        pmid:string('文献 PMID 字符串'), quote:string('从单一正文或摘要段逐字复制连续 16–300 字符，优先引用正文短句'),
+        evidence:{type:'string',enum:['fulltext','abstract'],description:'指定所选段落来源，省略则按原句匹配，正文优先'},
         claim:string('中文结果，数字保留原始格式，不加编号、年份或计算值'),
-        limit:string('解释适用范围、终点或研究设计限制')
+        limit:string('可选，仅补充会影响理解的适用人群、终点定义或随访时长。省略重复提醒。',false)
       }
     }},
     followup:string('可继续查证的一个研究问题'), save

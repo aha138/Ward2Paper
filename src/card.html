@@ -39,9 +39,9 @@ footer{font-size:12px;padding:5px 0 36px;color:#577474}#status{font-size:13px;co
 <div class="row"><h2>查房汇报</h2><small id="count"></small></div>
 <div id="grid"></div>
 <div class="next"><b>下一步 · 科研追问</b><p id="followup"></p></div>
-<details id="history"><summary>复查 PubMed 检索过程</summary></details>
+<details id="history"><summary>查看数据库与检索记录</summary></details>
 </main>
-<footer>仅供科研学习。引文匹配限于摘要文本，中文解读需核对全文。不能据此制定个人诊疗方案。</footer>
+<footer>Ward2Paper　·　循证学习笔记</footer>
 <script>
 'use strict'
 const data = /*CARD_DATA*/
@@ -60,8 +60,8 @@ function link(parent,text,url) {
   a.rel='noopener noreferrer'
 }
 $('question').textContent=data.question
-$('meta').textContent='查房汇报卡　 /　'+data.date+'　·　'+(data.demo?'固定教学示例 · 非实时检索':'PubMed 摘要检索')
-$('count').textContent=new Set(data.findings.map(f=>f.pmid)).size+' 篇文献　·　'+data.findings.length+' 条摘要摘录　·　解读待复核'
+$('meta').textContent='查房汇报卡　 /　'+data.date+'　·　'+(data.demo?'固定教学示例':'循证查房')
+$('count').textContent=new Set(data.findings.map(f=>f.pmid)).size+' 篇文献　·　'+data.findings.length+' 条原文摘录'
 for(const [key,v] of Object.entries(data.pico)) {
   const box=el($('pico'),'div')
   el(box,'span',key.toUpperCase()+'　'+({p:'人群',i:'干预或暴露',c:'对照',o:'结局'})[key],'tag')
@@ -70,25 +70,27 @@ for(const [key,v] of Object.entries(data.pico)) {
 data.findings.forEach((f,i)=>{
   const card=el($('grid'),'article')
   const row=el(card,'div','','row')
-  el(row,'span','研究摘录　0'+(i+1),'no')
+  el(row,'span','0'+(i+1)+'　'+f.badge,'no')
   el(row,'span',f.journal+'　/　'+f.year,'ref')
   el(card,'h3',f.claim)
-  const note=el(card,'p','','note')
-  el(note,'b','解读边界')
-  note.append(f.limit)
+  if(f.limit) el(card,'p',f.limit,'note')
   const d=el(card,'details')
-  el(d,'summary','查看摘要原文　·　PMID '+f.pmid)
+  el(d,'summary','查看'+(f.articleUrl?'正文':'摘要')+'摘录　·　PMID '+f.pmid)
   el(d,'blockquote',f.quote)
   el(d,'small',f.section+'　·　'+(f.doi || ''))
   link(d,f.title+' ↗',f.url)
+  if(f.articleUrl) link(d,'打开全文 · '+f.pmcid+' ↗',f.articleUrl)
 })
 $('followup').textContent=data.followup
 for(const h of data.history){
-  link($('history'),h.label+' · '+h.count+' 篇　↗',h.link)
+  link($('history'),h.label+' · '+h.count+' '+h.unit+'　↗',h.link)
   el($('history'),'code',h.term)
   if(h.cited) el($('history'),'p','本卡引用 PMID　'+h.cited.join('、'))
   if(h.warnings?.length) el($('history'),'small','PubMed 提示　'+h.warnings.join(' / '))
 }
+for(const issue of data.issues) el($('history'),'p',issue,'note')
+if(data.links.length) el($('history'),'h3','补充题录与试验登记')
+for(const record of data.links) link($('history'),record.text+' ↗',record.url)
 $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(data.markdown);$('status').textContent='已复制汇报'}
   catch{$('status').textContent='无法复制，请用导出功能'}

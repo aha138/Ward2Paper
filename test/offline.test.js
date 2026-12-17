@@ -134,7 +134,7 @@ test('card links to original study, includes short quote and limitation',()=>{
   const c=card()
   assert.ok(markdown(c).includes('https://pubmed.ncbi.nlm.nih.gov/11/'))
   assert.ok(markdown(c).includes(phrase))
-  assert.match(markdown(c),/解读边界/)
+  assert.match(markdown(c),/仅为教学示例/)
 })
 test('HTML payload cannot terminate its script and JavaScript parses',()=>{
   const c=card()
@@ -159,7 +159,7 @@ function harness() {
 const exec = {agent:{session:{}}}
 test('DSH tool schemas, skill registration, demo without write access',async()=>{
   const {tools,skills}=harness()
-  assert.equal(Object.keys(tools).length,4)
+  assert.equal(Object.keys(tools).length,5)
   assert.match(skills.ward2paper.content,/ward_search/)
   const d=await tools.ward_demo.execute({},exec)
   assert.deepEqual(d.files,[])
@@ -171,7 +171,9 @@ test('a card cannot use a different session’s search',async()=>{
   const orig=globalThis.fetch
   try {
     globalThis.fetch=async url=>new Response(url.pathname.endsWith('esearch.fcgi')?ids('11'):xml)
-    const {searchId}=await tools.ward_search.execute(example,exec)
+    const result=await tools.ward_search.execute({...example,source:'pubmed'},exec)
+    assert.deepEqual(JSON.parse(JSON.stringify(result)),result,'DSH requires lossless JSON for articles without a PMCID')
+    const {searchId}=result
     const args={searchId,findings:[finding],followup:'后续研究？'}
     assert.match((await tools.ward_card.execute(args,exec)).markdown,/14.3%/)
     await assert.rejects(tools.ward_card.execute(args,{agent:{session:{}}}),/其他会话/)
@@ -190,10 +192,10 @@ test('after nine related searches the first study remains usable with the ninth'
   try {
     globalThis.fetch=async url=>new Response(url.pathname.endsWith('esearch.fcgi')
       ? ids(++count===1?'11':'13') : xml)
-    const first=await tools.ward_search.execute(example,exec)
+    const first=await tools.ward_search.execute({...example,source:'pubmed'},exec)
     let latest
     for(let n=2;n<=9;n++)
-      latest=await tools.ward_search.execute({...example,o:'结局|kidney|renal '+n},exec)
+      latest=await tools.ward_search.execute({...example,source:'pubmed',o:'结局|kidney|renal '+n},exec)
     assert.ok(latest.related.some(r=>r.searchId===first.searchId))
     assert.match(latest.nextStep,/停止扩展检索/)
     const out=await tools.ward_card.execute({

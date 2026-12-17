@@ -1,7 +1,7 @@
 {
   "name": "dsh-ward2paper",
-  "version": "1.0.3",
-  "description": "Ward2Paper · 从查房到科研。用 PICO 检索 PubMed，生成可追溯的中英文查房卡。",
+  "version": "1.1.2",
+  "description": "Ward2Paper · 从查房到科研。多库检索、查阅 RCT 正文与临床指南，生成带原文出处的查房卡。",
   "type": "module",
   "main": "src/index.js",
   "icon": "./icon.svg",
@@ -45,7 +45,7 @@
     "@deepseek-ai/dsh-tools": "0.3.0-rc.3"
   },
   "scripts": {
-    "test": "node --test test/offline.test.js",
+    "test": "node --test test/offline.test.js test/sources.test.js",
     "test:live": "node --test test/live.test.js",
     "demo": "node scripts/demo.js"
   }

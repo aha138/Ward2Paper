@@ -28,13 +28,13 @@ const server = http.createServer(async(req,res)=>{
     const text = JSON.stringify(previous)
     const history = JSON.stringify(data.messages)
     console.log('step',turn,tools.filter(x=>x.startsWith('ward_')),text.slice(0,135))
-    assert.ok(tools.includes('ward_search') && tools.includes('ward_card') &&
+    assert.ok(tools.includes('ward_search') && tools.includes('ward_card') && tools.includes('ward_fulltext') &&
       tools.includes('ward_library') && tools.includes('ward_demo'))
     if (turn===0) assert.ok(history.includes('ward2paper') || JSON.stringify(data.system).includes('ward2paper'))
     if (previous[0].is_error) throw Error(text.slice(0,500))
     const id = history.replaceAll('\\','').match(/"searchId":"([^"]+)"/)?.[1]
     const steps = [
-      ['ward_search', example],
+      ['ward_search', {...example,source:'pubmed'}],
       ['ward_card', {searchId:id, findings:studies.map(({claim,pmid,quote,limit})=>({claim,pmid,quote,limit})),
         followup:'不同研究的肾脏结局可以直接比较吗？',save:true}],
       ['ward_library',{keyword:'重症'}],
@@ -86,4 +86,4 @@ for(const file of files) {
   const body = await readFile(path.join(base,file),'utf8')
   for (const s of studies) assert.ok(body.includes(s.pmid))
 }
-console.log('WARD_OK · DSH + 4 tools + real PubMed + 2 files · simulated model. Output:',base)
+console.log('WARD_OK · DSH + 5 tools registered + real PubMed + 2 files · simulated model. Output:',base)
